@@ -1,6 +1,5 @@
-export const API_URL = import.meta.env.VITE_API_URL as string | undefined;
+export const API_BASE_URL: string =
+  import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8080/api/v1';
 
-// With no API URL, the app keeps using the mock services
-export const USE_API = Boolean(API_URL);
-
-export const googleSignInUrl = `${API_URL}/oauth2/authorization/google`;
+/** Demo mode is on unless explicitly disabled, so the app runs without a backend. */
+export const DEMO_MODE: boolean = import.meta.env.VITE_DEMO_MODE !== 'false';
