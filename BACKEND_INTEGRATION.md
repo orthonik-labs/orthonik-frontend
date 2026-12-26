@@ -1,124 +1,74 @@
-# Backend Integration
+# Backend integration
 
-**Status: nothing here has been run against the real backend.** Only the backend README was available. Endpoints, methods, the idempotency requirement and the filter names (date, type, status, currency) come from it. Every field name and payload shape below is an assumption.
+## Status: no endpoint is integrated
 
-## Overview and configuration
+The app runs on `services/mock`. `services/http.ts` is a stub that throws `NOT_INTEGRATED`. No backend source or OpenAPI file was available, only the backend README.
 
-Spring Boot 4 modular monolith, PostgreSQL, double-entry ledger. All routes are under `/api/v1`.
+## Verified from the backend README
 
-```env
-VITE_API_BASE_URL=http://localhost:8080/api/v1
-VITE_DEMO_MODE=false
-```
-
-Best first step: run the backend, export its OpenAPI document from Springdoc (Swagger UI), and compare it with this file.
+- Base path `/api/v1` (default `http://localhost:8080/api/v1`), Spring Boot + PostgreSQL.
+- Access token is a short-lived JWT (15 minutes). Refresh token is a rotating HttpOnly cookie; reusing an old one revokes the session.
+- Money-moving routes require an `Idempotency-Key` header. A rejected request can be retried with the same key.
+- One wallet per currency (BDT, USD). `GET /wallets` is paginated.
+- Amounts are JSON strings (`NUMERIC(19,4)`).
+- Errors share one JSON format with a stable `code`, e.g. `INSUFFICIENT_FUNDS`, `DAILY_LIMIT_EXCEEDED`.
+- Transfers go to another user's wallet of the same currency.
+- History filters: date, type, status, currency. Statements: CSV or PDF, one currency and period.
+- `GET /transactions/{id}` does not exist.
 
 ## Endpoints
 
-Auth column: `Bearer` = `Authorization: Bearer <access token>`; `Cookie` = refresh cookie.
+Request fields below are **assumptions** used by the mock. None is verified.
 
-| Method | Path | Purpose | Auth | Extra header | Assumed request | Assumed response |
-|---|---|---|---|---|---|---|
-| POST | `/auth/register` | Register | none | | `{fullName,email,password}` | ignored |
-| POST | `/auth/login` | Login, sets cookie | none | | `{email,password}` | `{accessToken}` |
-| POST | `/auth/refresh` | Rotate tokens | Cookie | | none | `{accessToken}` |
-| POST | `/auth/logout` | End session | Cookie/Bearer | | none | ignored |
-| GET | `/auth/me` | Current user | Bearer | | | `User` |
-| POST | `/wallets` | Open wallet | Bearer | | `{currency}` | `Wallet` |
-| GET | `/wallets` | List | Bearer | | `?page&size` | page of `Wallet` |
-| GET | `/wallets/{id}` | One wallet | Bearer | | | `Wallet` |
-| POST | `/top-ups` | Top up | Bearer | `Idempotency-Key` | `{currency,amount}` | `Transaction` |
-| POST | `/withdrawals` | Withdraw | Bearer | `Idempotency-Key` | `{currency,amount}` | `Transaction` |
-| POST | `/transfers` | Transfer | Bearer | `Idempotency-Key` | `{currency,amount,recipientEmail}` | `Transaction` |
-| GET | `/limits` | Limits | Bearer | | | `Limit[]` |
-| GET | `/transactions` | History | Bearer | | `?page&size&from&to&type&status&currency` | page of `Transaction` |
-| GET | `/statements` | Statement file | Bearer | | `?currency&from&to&format` | file |
+| Method and path | Auth | Extra header | Assumed request | Assumed result |
+|---|---|---|---|---|
+| POST `/auth/register` | no | | `fullName, email, password` | none used |
+| POST `/auth/login` | no | | `email, password` | access token + refresh cookie |
+| POST `/auth/refresh` | cookie | | none | access token + new cookie |
+| POST `/auth/logout` | cookie/bearer unknown | | none | none used |
+| GET `/auth/me` | bearer | | | `User {id, fullName, email}` |
+| POST `/wallets` | bearer | | `currency` | `Wallet` |
+| GET `/wallets` | bearer | | page params unknown | `Wallet {id, currency, balance}[]` |
+| GET `/wallets/{id}` | bearer | | | `Wallet` |
+| POST `/top-ups` | bearer | `Idempotency-Key` | `walletId, amount` | `Transaction` |
+| POST `/withdrawals` | bearer | `Idempotency-Key` | `walletId, amount` | `Transaction` |
+| POST `/transfers` | bearer | `Idempotency-Key` | `walletId, recipientWalletId, amount` | `Transaction` |
+| GET `/limits` | bearer | | | `Limit {currency, type, perTransaction, daily, used, remaining}[]` |
+| GET `/transactions` | bearer | | `page, size, type, currency, status, from, to` | `Page {items, page, totalPages, totalItems}` |
+| GET `/statements` | bearer | | `currency, from, to, format` | file (blob) |
 
-`GET /transactions/{id}` is not built in the backend and is not called.
+`Transaction` is assumed as `{id, walletId, type, direction, amount, currency, status, createdAt, counterpartyWalletId?}`.
 
-## Types and DTO mapping
+## Unresolved contracts (check Swagger UI)
 
-DTOs are used directly as the frontend types in `src/types/index.ts`, except pages.
+1. All request and response field names, including the access token field.
+2. Pagination format and parameter names; how to load all wallets.
+3. Enum values for type and status. The UI assumes `TOP_UP`, `WITHDRAWAL`, `TRANSFER` and only `COMPLETED`.
+4. How direction (incoming/outgoing) is expressed in history.
+5. Date filter format and time zone. The mock filters by the browser's local date.
+6. Recipient identifier. The UI uses a wallet ID.
+7. Full list of error codes and the validation error shape. Codes other than the two above are invented for the mock (`lib/errors.ts`).
+8. Statement file name header (`Content-Disposition`) and error body for blob requests.
+9. Whether registration logs the user in (the UI assumes it does not).
+10. Which limit types exist. The mock limits top-up, withdrawal and sent transfers separately, resetting at Dhaka midnight.
 
-```ts
-User        { id, email, fullName, status? }
-Wallet      { id, currency, balance, status?, createdAt? }
-Transaction { id, type, status, direction, currency, amount, counterparty?, createdAt }
-Limit       { currency, type, perTransactionLimit, dailyLimit, used, remaining }
-```
+## What is already built
 
-Amounts are JSON strings (documented). `currency`: `BDT|USD` (documented). Assumed enums: `type` = `TOP_UP|WITHDRAWAL|TRANSFER`, `status` = `COMPLETED|PENDING|FAILED`, `direction` = `CREDIT|DEBIT`.
+`lib/api.ts`: base URL, `withCredentials`, in-memory bearer token, single-flight refresh, one retry that keeps the original headers, error mapping to `ApiError`, and `idempotencyHeader(key)`. It has not been run against a server.
 
-## Pagination
+`features/money/useIdempotentMutation.ts`: one key per operation, reused after network or server errors, double-submit blocked, queries refetched afterwards. The key is held in memory, so reloading the page during an unknown outcome loses it; check history before sending again.
 
-Assumed: 0-based `page` and `size`; response `{content, page, totalPages, totalElements}`. Spring's default `Page` uses `number` instead of `page`, so check this. Mapping is in `features/transactions/api.ts`; wallets read `content` only.
+Review `isRetryable` once real error codes are known. A lock-timeout 409, for example, should be safe to retry with the same key.
 
-## Errors
+## Steps to connect
 
-The README says there is one JSON format with a stable code, for example `INSUFFICIENT_FUNDS` or `DAILY_LIMIT_EXCEEDED`, and a lock timeout returns 409. Assumed body: `{code, message, fieldErrors?}`. Parsing and friendly messages are in `lib/api-error.ts`. `TRANSACTION_LIMIT_EXCEEDED` and other codes used by demo mode are invented.
-
-## Authentication lifecycle
-
-1. Login returns an access token (kept in memory) and sets the HttpOnly refresh cookie.
-2. On page load the app calls `/auth/refresh`, then `/auth/me`.
-3. On a 401, one shared refresh runs (serialised across tabs), then the request is retried once.
-4. If refresh is rejected, the session is cleared and the user is sent to `/login`. A network failure does not sign the user out.
-5. Refresh tokens rotate and reuse revokes the session, which is why refreshes are serialised.
-
-The backend access token lives 15 minutes and cannot be revoked early.
-
-## Idempotency-Key
-
-A UUID (or random hex) is created per logical operation: endpoint, currency, amount and recipient. It is reused for the 401 replay and manual retries, and dropped only after success. Keys are kept in memory, so a reload forgets them. Mutations are never retried automatically. After any result, wallets, transactions and limits are refetched.
-
-The frontend assumes the operation completes in the response (`status` is shown as returned).
-
-## Statement downloads
-
-Assumed: `format=CSV|PDF`, ISO dates (`yyyy-MM-dd`), binary body, filename in `Content-Disposition`. JSON errors are decoded from the blob. Code: `features/statements/api.ts`. Documented backend limits: PDF capped at 5,000 rows, non-Latin characters print as `?`.
+1. In `services/http.ts`, implement `auth` first and map DTOs to `types/index.ts`.
+2. Call `configureSession` with a refresh function, and connect `onSessionLost` to `endSession()` from `AuthProvider`.
+3. In `restore`, call refresh, store the token, then call `/auth/me`; return `null` if refresh is rejected.
+4. Implement the remaining methods. For statements use `responseType: 'blob'` and parse JSON errors out of the blob.
+5. Set `VITE_DATA_SOURCE=api`.
+6. Remove or hide the demo-only imports (`DEMO_LOGIN`, `DEMO_RECIPIENTS`, demo controls). They are already hidden when not in mock mode, but stay in the bundle.
 
 ## CORS and cookies
 
-- Allow the exact origin (`http://localhost:5173`), never `*`, with `Access-Control-Allow-Credentials: true`.
-- Allow headers `Authorization`, `Content-Type`, `Idempotency-Key`; methods `GET, POST, OPTIONS`; let preflight through Spring Security.
-- Expose `Content-Disposition`.
-- Cookie: `HttpOnly`; `Secure` and `SameSite` must suit the deployment. Across different sites it needs `SameSite=None; Secure`, plus a CSRF review. Use the host name `localhost` on both sides, not a mix with `127.0.0.1`.
-
-## Module and query mapping
-
-| Module | Hook / function | Query key |
-|---|---|---|
-| `features/auth/api.ts` | `authApi` | none |
-| `features/wallets/api.ts` | `useWallets`, `useWallet`, `useOpenWallet` | `['wallets']`, `['wallets', id]` |
-| `features/transactions/api.ts` | `useTransactions` | `['transactions', filters]` |
-| `features/limits/api.ts` | `useLimits` | `['limits']` |
-| `features/money/useMoneyMovement.ts` | `useMoneyMovement` | mutation |
-| `features/statements/api.ts` | `downloadStatement` | mutation |
-
-## Status
-
-| Endpoint | Implemented in UI | Connected to backend | Tested against backend | Needs verification |
-|---|---|---|---|---|
-| register, login, refresh, logout, me | Yes | No | No | Yes |
-| wallets (open, list, view) | Yes | No | No | Yes |
-| top-ups, withdrawals, transfers | Yes | No | No | Yes |
-| limits, transactions, statements | Yes | No | No | Yes |
-| transactions/{id} | Not implemented | No | No | Not in backend |
-
-Demo mode was tested in a browser; that says nothing about the backend.
-
-## Verify before connecting
-
-1. Register, login and refresh bodies; password rules.
-2. How a transfer identifies the recipient (email, user ID or wallet ID).
-3. Whether money requests take `currency` or `walletId`; whether withdrawals require bank fields; whether a description is supported.
-4. All response fields, enum values and how history expresses direction and counterparty.
-5. Pagination shape for wallets and transactions.
-6. Limits response shape.
-7. Error body, field errors and codes.
-8. Statement parameter names, date semantics and time zone.
-9. CORS, cookie attributes and whether refresh or logout require CSRF protection.
-
-## Known backend limitations
-
-Mock payment source and bank; no reversals, refunds or fees; no password reset, email verification or login rate limiting; MERCHANT and ADMIN roles unused; top-ups and withdrawals in one currency contend on one system wallet row.
+The backend must allow the frontend origin explicitly (not `*`), allow credentials, and allow the `Authorization`, `Content-Type` and `Idempotency-Key` headers; expose `Content-Disposition` for downloads. The refresh cookie's `SameSite`, `Secure` and `Path` must suit your deployment. A Vite dev proxy is an alternative that avoids CORS locally.

@@ -1,11 +1,13 @@
-import { fileURLToPath, URL } from 'node:url';
-import tailwindcss from '@tailwindcss/vite';
-import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vite';
+import tailwindcss from '@tailwindcss/vite'
+import react from '@vitejs/plugin-react'
+import { defineConfig } from 'vite'
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
-  resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
-  // Port 5173 is the origin the backend must allow in CORS.
-  server: { port: 5173 },
-});
+  build: {
+    rolldownOptions: {
+      // Keeps libraries in their own cached chunk.
+      output: { codeSplitting: { groups: [{ name: 'vendor', test: /node_modules.*\.(m?js|cjs)$/, maxSize: 300_000 }] } },
+    },
+  },
+})

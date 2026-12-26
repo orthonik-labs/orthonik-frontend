@@ -1,40 +1,38 @@
 /**
- * Decimal-safe money helpers. Amounts are strings on the wire (NUMERIC(19,4)),
- * and BigInt units of 1/10000 when compared or added. No floating point.
+ * Exact decimal helpers matching the backend's NUMERIC(19,4). No floating point.
+ * Values are BigInt "units" of 1/10000. In API mode the backend does all maths.
  */
-const SCALE = 4;
-const PATTERN = /^-?\d{1,15}(\.\d{1,4})?$/;
+import type { Currency } from '../types'
 
-export function isValidAmount(value: string): boolean {
-  return PATTERN.test(value) && !value.startsWith('-') && toUnits(value) > 0n;
-}
+const SCALE = 10_000n
+export const AMOUNT_PATTERN = /^\d{1,15}(\.\d{1,4})?$/
+export const SYMBOL: Record<Currency, string> = { BDT: '৳', USD: '$' }
 
 export function toUnits(value: string): bigint {
-  if (!PATTERN.test(value)) throw new Error('Invalid decimal amount');
-  const negative = value.startsWith('-');
-  const [whole = '0', fraction = ''] = value.replace('-', '').split('.');
-  const units = BigInt(whole) * 10n ** BigInt(SCALE) + BigInt(fraction.padEnd(SCALE, '0'));
-  return negative ? -units : units;
+  const match = /^(-)?(\d+)(?:\.(\d{1,4}))?$/.exec(value)
+  if (!match) throw new Error(`Not a decimal amount: ${value}`)
+  const units = BigInt(match[2]!) * SCALE + BigInt((match[3] ?? '').padEnd(4, '0'))
+  return match[1] ? -units : units
 }
 
 export function fromUnits(units: bigint): string {
-  const sign = units < 0n ? '-' : '';
-  const digits = (units < 0n ? -units : units).toString().padStart(SCALE + 1, '0');
-  return `${sign}${digits.slice(0, -SCALE)}.${digits.slice(-SCALE)}`;
+  const abs = units < 0n ? -units : units
+  return `${units < 0n ? '-' : ''}${abs / SCALE}.${(abs % SCALE).toString().padStart(4, '0')}`
 }
 
-/** Groups thousands and shows 2 to 4 decimals. Never rounds. */
-export function formatAmount(value: string): string {
-  if (!PATTERN.test(value)) return value;
-  const [whole = '0', fraction = ''] = fromUnits(toUnits(value)).split('.');
-  const trimmed = fraction.replace(/0+$/, '').padEnd(2, '0');
-  return `${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${trimmed}`;
+/** Groups thousands, keeps at least 2 decimals and never rounds. */
+export function formatMoney(value: string, currency: Currency): string {
+  const [whole = '0', fraction = ''] = fromUnits(toUnits(value)).split('.')
+  const negative = whole.startsWith('-')
+  const grouped = whole.replace('-', '').replace(/\B(?=(\d{3})+(?!\d))/g, ',')
+  const decimals = fraction.replace(/0+$/, '').padEnd(2, '0')
+  return `${negative ? '−' : ''}${SYMBOL[currency]}${grouped}.${decimals}`
 }
 
-/** Whole percentage of part/total for progress bars only, clamped to 0..100. */
-export function percentOf(part: string, total: string): number {
-  const t = toUnits(total);
-  if (t <= 0n) return 0;
-  const p = (toUnits(part) * 100n) / t;
-  return Number(p < 0n ? 0n : p > 100n ? 100n : p);
+/** For progress bars only, never for money. Returns 0–100. */
+export function percentUsed(used: string, limit: string): number {
+  const max = toUnits(limit)
+  if (max <= 0n) return 0
+  const pct = Number((toUnits(used) * 100n) / max)
+  return Math.min(100, Math.max(0, pct))
 }
