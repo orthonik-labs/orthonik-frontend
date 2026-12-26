@@ -4,12 +4,6 @@ A wallet and money management web app with BDT and USD wallets, transfers, limit
 
 > **Portfolio project.** The payment provider and bank are simulated, and no real money moves. The app currently runs on mock data saved in your browser; the Spring Boot backend is not connected yet.
 
-![Landing page](docs/screenshots/landing.png)
-
-| Dashboard | Transfer review |
-|---|---|
-| ![Dashboard](docs/screenshots/dashboard.png) | ![Transfer review](docs/screenshots/transfer-review.png) |
-
 ## Features
 
 - Separate BDT and USD wallets; currencies are never added together
