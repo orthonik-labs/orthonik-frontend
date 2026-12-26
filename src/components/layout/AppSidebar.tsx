@@ -1,5 +1,6 @@
 import { ArrowLeftRight, FileText, Gauge, LayoutDashboard, LogOut, Settings, Wallet } from 'lucide-react';
 import { NavLink } from 'react-router-dom';
+import logoMark from '@/assets/logo-mark.svg';
 import { useAuth } from '@/features/auth/AuthProvider';
 
 export const NAVIGATION = [
@@ -19,9 +20,7 @@ export const NAVIGATION = [
 export function Brand() {
   return (
     <span className="flex items-center gap-2.5 font-heading text-xl font-bold text-forest">
-      <span className="grid size-7 place-items-center rounded-md bg-forest" aria-hidden>
-        <span className="size-3 rounded-full border-2 border-ivory" />
-      </span>
+      <img src={logoMark} alt="" className="size-8" />
       Orthonik
     </span>
   );

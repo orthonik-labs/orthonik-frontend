@@ -14,6 +14,10 @@ It runs in **demo mode** by default, so no backend is needed. The backend integr
 - CSV and PDF statements (PDF needs the backend)
 - Responsive layout with a mobile navigation drawer
 
+## Logo
+
+Two offset halves of an O, for the two sides of a double-entry record. Files: `src/assets/logo.svg`, `logo-reversed.svg` (dark backgrounds), `logo-mark.svg`, and `public/favicon.svg`.
+
 ## Technology
 
 React, Vite, TypeScript (strict), Tailwind CSS v4, React Router, TanStack Query, Axios, React Hook Form, Zod, Lucide React, Sonner, date-fns, Vitest.

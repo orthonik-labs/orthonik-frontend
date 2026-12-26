@@ -104,7 +104,8 @@ Defined in `app/router.tsx`.
 |---|---|
 | Sidebar | `components/layout/AppSidebar.tsx`; width also in `AppLayout.tsx` (`w-62`, `pl-62`) |
 | Header and page titles | `components/layout/AppHeader.tsx` |
-| Colour palette | `styles/globals.css`; `index.html` (favicon, theme colour) |
+| Logo | `assets/logo*.svg`, `../public/favicon.svg`, `Brand` in `components/layout/AppSidebar.tsx` |
+| Colour palette | `styles/globals.css`; `index.html` (theme colour); logo SVGs |
 | Typography | `styles/globals.css`, font link in `index.html` |
 | Buttons | `components/ui/Button.tsx` |
 | Inputs | `control` utility in `styles/globals.css`, `components/ui/Field.tsx` |
