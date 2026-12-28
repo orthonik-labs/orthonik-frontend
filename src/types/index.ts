@@ -50,6 +50,7 @@ export interface TransactionFilters {
 
 export interface RegisterInput { fullName: string; email: string; password: string }
 export interface LoginInput { email: string; password: string }
+export interface Wallet { id: string; currency: Currency; balance: string; status?: 'ACTIVE' | 'FROZEN' | 'CLOSED' }
 export interface AmountInput { walletId: string; amount: string }
 export interface TransferInput extends AmountInput { recipientWalletId: string }
 

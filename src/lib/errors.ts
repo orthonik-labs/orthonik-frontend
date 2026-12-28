@@ -8,7 +8,7 @@ export class ApiError extends Error {
 /**
  * Verified against backend code: VALIDATION_FAILED, MALFORMED_REQUEST,
  * INVALID_CREDENTIALS, EMAIL_ALREADY_EXISTS, PASSWORD_TOO_LONG, UNAUTHORIZED,
- * FORBIDDEN, RESOURCE_BUSY. INSUFFICIENT_FUNDS and DAILY_LIMIT_EXCEEDED come
+ * FORBIDDEN, RESOURCE_BUSY and the wallet module codes. INSUFFICIENT_FUNDS and DAILY_LIMIT_EXCEEDED come
  * from the README. The rest are frontend-only or still used by the mock.
  */
 const MESSAGES: Record<string, string> = {
@@ -26,6 +26,10 @@ const MESSAGES: Record<string, string> = {
   FORBIDDEN: 'You do not have permission to do this.',
   RESOURCE_BUSY: 'This is busy right now. Please try again.',
   WALLET_EXISTS: 'You already have a wallet in this currency.',
+  WALLET_ALREADY_EXISTS: 'You already have a wallet in this currency.',
+  WALLET_NOT_ACTIVE: 'This wallet\'s status does not allow this action.',
+  SAME_WALLET_TRANSFER: 'You cannot send money to the same wallet.',
+  UNSUPPORTED_CURRENCY: 'This currency is not supported.',
   WALLET_NOT_FOUND: 'We could not find that wallet.',
   RECIPIENT_NOT_FOUND: 'No wallet matches that recipient ID.',
   CURRENCY_MISMATCH: 'The recipient wallet uses a different currency.',
