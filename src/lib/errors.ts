@@ -8,7 +8,7 @@ export class ApiError extends Error {
 /**
  * Verified against backend code: VALIDATION_FAILED, MALFORMED_REQUEST,
  * INVALID_CREDENTIALS, EMAIL_ALREADY_EXISTS, PASSWORD_TOO_LONG, UNAUTHORIZED,
- * FORBIDDEN, RESOURCE_BUSY and the wallet module codes. INSUFFICIENT_FUNDS and DAILY_LIMIT_EXCEEDED come
+ * FORBIDDEN, RESOURCE_BUSY and the wallet and transaction module codes. INSUFFICIENT_FUNDS and DAILY_LIMIT_EXCEEDED come
  * from the README. The rest are frontend-only or still used by the mock.
  */
 const MESSAGES: Record<string, string> = {
@@ -34,6 +34,12 @@ const MESSAGES: Record<string, string> = {
   RECIPIENT_NOT_FOUND: 'No wallet matches that recipient ID.',
   CURRENCY_MISMATCH: 'The recipient wallet uses a different currency.',
   SAME_WALLET: 'You cannot send money to the same wallet.',
+  IDEMPOTENCY_KEY_REUSED: 'This request key was already used for different details. Start again.',
+  REQUEST_IN_PROGRESS: 'This request is still being processed. Wait a moment, then retry.',
+  INVALID_IDEMPOTENCY_KEY: 'The request could not be sent. Start again.',
+  RECIPIENT_NOT_ACTIVE: 'The recipient cannot receive money right now.',
+  USER_NOT_ACTIVE: 'Your account is not active.',
+  STATEMENT_TOO_LARGE: 'Too many transactions for a PDF. Choose a shorter period or use CSV.',
   IDEMPOTENCY_CONFLICT: 'This request key was already used for different details. Start again.',
   SESSION_EXPIRED: 'Your session has ended. Please log in again.',
   NETWORK_ERROR: 'We could not reach the server. Check your connection and try again.',
@@ -48,4 +54,4 @@ export function errorMessage(error: unknown): string {
 
 /** True when a retry must reuse the same idempotency key. */
 export const isRetryable = (error: unknown) =>
-  !(error instanceof ApiError) || ['NETWORK_ERROR', 'SERVER_ERROR', 'RESOURCE_BUSY'].includes(error.code)
+  !(error instanceof ApiError) || ['NETWORK_ERROR', 'SERVER_ERROR', 'RESOURCE_BUSY', 'REQUEST_IN_PROGRESS'].includes(error.code)

@@ -67,9 +67,15 @@ api.interceptors.response.use(undefined, async (error: AxiosError<{ code?: strin
   }
 
   if (!error.response) throw new ApiError('NETWORK_ERROR')
+  // File downloads ask for a blob, so their JSON errors arrive as a blob too.
+  let body: unknown = error.response.data
+  if (body instanceof Blob) {
+    try { body = JSON.parse(await body.text()) } catch { body = undefined }
+  }
+  const data = body as { code?: string; message?: string } | undefined
   // The backend sends INTERNAL_ERROR on 500. Every 5xx must stay retryable.
-  const code = status && status >= 500 ? 'SERVER_ERROR' : (error.response.data?.code ?? 'UNKNOWN')
-  throw new ApiError(code, error.response.data?.message, status)
+  const code = status && status >= 500 ? 'SERVER_ERROR' : (data?.code ?? 'UNKNOWN')
+  throw new ApiError(code, data?.message, status)
 })
 
 export const idempotencyHeader = (key: string) => ({ headers: { 'Idempotency-Key': key } })
