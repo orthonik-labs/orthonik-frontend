@@ -4,6 +4,12 @@ import { defineConfig } from 'vite'
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  server: {
+    proxy: {
+      // Same origin for the browser, so no CORS. changeOrigin stays false so Host matches Origin.
+      '/api': { target: 'http://localhost:8080', changeOrigin: false },
+    },
+  },
   build: {
     rolldownOptions: {
       // Keeps libraries in their own cached chunk.

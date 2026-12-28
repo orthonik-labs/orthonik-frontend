@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
+import { setSessionLostHandler } from '../../lib/api'
 import { errorMessage } from '../../lib/errors'
 import { services } from '../../services'
 import type { LoginInput, User } from '../../types'
@@ -21,11 +22,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const queryClient = useQueryClient()
 
   useEffect(() => {
+    setSessionLostHandler(() => { queryClient.clear(); setUser(null) })
     services.auth.restore()
       .then(setUser)
       .catch(() => setUser(null))
       .finally(() => setReady(true))
-  }, [])
+  }, [queryClient])
 
   // Cached data must never leak into the next person's session.
   const endSession = () => { queryClient.clear(); setUser(null) }

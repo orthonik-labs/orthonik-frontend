@@ -1,9 +1,9 @@
 /**
- * Real backend adapter: NOT WRITTEN YET, on purpose. The request and response
- * DTOs are unknown, so every call fails loudly instead of guessing.
- * Replace one method at a time using `api` from ../lib/api.
+ * Real backend adapter. Integrated module by module: auth is done,
+ * everything else still fails loudly instead of guessing.
  */
 import { ApiError } from '../lib/errors'
+import { httpAuth } from './auth.http'
 import type { Services } from './contract'
 
 const notIntegrated = async (): Promise<never> => {
@@ -11,7 +11,7 @@ const notIntegrated = async (): Promise<never> => {
 }
 
 export const httpServices: Services = {
-  auth: { register: notIntegrated, login: notIntegrated, restore: async () => null, logout: notIntegrated },
+  auth: httpAuth,
   wallets: { list: notIntegrated, get: notIntegrated, create: notIntegrated },
   money: { topUp: notIntegrated, withdraw: notIntegrated, transfer: notIntegrated },
   limits: { list: notIntegrated },

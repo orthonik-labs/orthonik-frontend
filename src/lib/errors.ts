@@ -6,15 +6,25 @@ export class ApiError extends Error {
 }
 
 /**
- * Only INSUFFICIENT_FUNDS and DAILY_LIMIT_EXCEEDED are named in the backend
- * README. Every other code here is a placeholder used by the mock.
+ * Verified against backend code: VALIDATION_FAILED, MALFORMED_REQUEST,
+ * INVALID_CREDENTIALS, EMAIL_ALREADY_EXISTS, PASSWORD_TOO_LONG, UNAUTHORIZED,
+ * FORBIDDEN, RESOURCE_BUSY. INSUFFICIENT_FUNDS and DAILY_LIMIT_EXCEEDED come
+ * from the README. The rest are frontend-only or still used by the mock.
  */
 const MESSAGES: Record<string, string> = {
   INSUFFICIENT_FUNDS: 'This wallet does not have enough money for that amount.',
   DAILY_LIMIT_EXCEEDED: 'This would go over your daily limit. Check Transaction Limits for what is left.',
   PER_TRANSACTION_LIMIT_EXCEEDED: 'This is more than the limit for a single transaction.',
   INVALID_CREDENTIALS: 'The email or password is not correct.',
+  EMAIL_ALREADY_EXISTS: 'An account with this email already exists.',
   EMAIL_TAKEN: 'An account with this email already exists.',
+  PASSWORD_TOO_LONG: 'This password is too long. Please use a shorter one.',
+  VALIDATION_FAILED: 'Some details are not valid. Check the form and try again.',
+  VALIDATION_ERROR: 'Some details are not valid. Check the form and try again.',
+  MALFORMED_REQUEST: 'The request could not be read. Check the form and try again.',
+  UNAUTHORIZED: 'Please log in to continue.',
+  FORBIDDEN: 'You do not have permission to do this.',
+  RESOURCE_BUSY: 'This is busy right now. Please try again.',
   WALLET_EXISTS: 'You already have a wallet in this currency.',
   WALLET_NOT_FOUND: 'We could not find that wallet.',
   RECIPIENT_NOT_FOUND: 'No wallet matches that recipient ID.',
@@ -24,8 +34,7 @@ const MESSAGES: Record<string, string> = {
   SESSION_EXPIRED: 'Your session has ended. Please log in again.',
   NETWORK_ERROR: 'We could not reach the server. Check your connection and try again.',
   SERVER_ERROR: 'Something went wrong on the server. Please try again shortly.',
-  VALIDATION_ERROR: 'Some details are not valid. Check the form and try again.',
-  NOT_INTEGRATED: 'The real backend is not connected yet. Set VITE_DATA_SOURCE=mock to use demo data.',
+  NOT_INTEGRATED: 'This part is not connected to the backend yet.',
 }
 
 export function errorMessage(error: unknown): string {
@@ -33,6 +42,6 @@ export function errorMessage(error: unknown): string {
   return MESSAGES[code] ?? 'Something went wrong. Please try again.'
 }
 
-/** True when the outcome is unknown, so a retry must reuse the same idempotency key. */
+/** True when a retry must reuse the same idempotency key. */
 export const isRetryable = (error: unknown) =>
-  !(error instanceof ApiError) || error.code === 'NETWORK_ERROR' || error.code === 'SERVER_ERROR'
+  !(error instanceof ApiError) || ['NETWORK_ERROR', 'SERVER_ERROR', 'RESOURCE_BUSY'].includes(error.code)

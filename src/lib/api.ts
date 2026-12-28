@@ -7,29 +7,36 @@ import axios, { AxiosError, type InternalAxiosRequestConfig } from 'axios'
 import { ApiError } from './errors'
 
 export const api = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8080/api/v1',
+  baseURL: import.meta.env.VITE_API_BASE_URL ?? '/api/v1',
   withCredentials: true,
   timeout: 15_000,
 })
 
+/** Body of both /auth/login and /auth/refresh. */
+export interface TokenResponse { accessToken: string; tokenType: string; expiresIn: number }
+
 let accessToken: string | null = null
 export const setAccessToken = (token: string | null) => { accessToken = token }
 
-/**
- * The adapter supplies `refresh` because the response field that carries the
- * access token is not documented yet.
- */
-let refresh: (() => Promise<string>) | null = null
 let onSessionLost: () => void = () => {}
-export function configureSession(options: { refresh: () => Promise<string>; onSessionLost: () => void }) {
-  refresh = options.refresh
-  onSessionLost = options.onSessionLost
+export const setSessionLostHandler = (handler: () => void) => { onSessionLost = handler }
+
+/**
+ * Runs one cookie-changing call at a time across all tabs. The backend revokes
+ * the whole session if an already-used refresh token is sent again.
+ */
+export async function withSessionLock<T>(run: () => Promise<T>): Promise<T> {
+  if (!navigator.locks) return run()
+  return await navigator.locks.request('orthonik-session', run)
 }
 
-// Single flight: concurrent 401s share one refresh, because tokens rotate.
-let refreshing: Promise<string> | null = null
-function refreshOnce(run: () => Promise<string>) {
-  refreshing ??= run().finally(() => { refreshing = null })
+// Single flight: concurrent callers in this tab share one refresh.
+let refreshing: Promise<void> | null = null
+export function refreshSession(): Promise<void> {
+  refreshing ??= withSessionLock(async () => {
+    const { data } = await api.post<TokenResponse>('/auth/refresh')
+    setAccessToken(data.accessToken)
+  }).finally(() => { refreshing = null })
   return refreshing
 }
 
@@ -40,15 +47,15 @@ api.interceptors.request.use((config) => {
 
 type Retriable = InternalAxiosRequestConfig & { retried?: boolean }
 
-api.interceptors.response.use(undefined, async (error: AxiosError<{ code?: string }>) => {
+api.interceptors.response.use(undefined, async (error: AxiosError<{ code?: string; message?: string }>) => {
   const config = error.config as Retriable | undefined
   const status = error.response?.status
   const isAuthCall = /\/auth\/(login|register|refresh|logout)/.test(config?.url ?? '')
 
-  if (status === 401 && config && !config.retried && !isAuthCall && refresh) {
+  if (status === 401 && config && !config.retried && !isAuthCall) {
     config.retried = true // retry once; headers (incl. Idempotency-Key) are kept
     try {
-      setAccessToken(await refreshOnce(refresh))
+      await refreshSession()
     } catch (refreshError) {
       // A dropped connection is not a logout: keep the session and let the user retry.
       if (refreshError instanceof ApiError && ['NETWORK_ERROR', 'SERVER_ERROR'].includes(refreshError.code)) throw refreshError
@@ -60,8 +67,9 @@ api.interceptors.response.use(undefined, async (error: AxiosError<{ code?: strin
   }
 
   if (!error.response) throw new ApiError('NETWORK_ERROR')
-  const fallback = status && status >= 500 ? 'SERVER_ERROR' : 'UNKNOWN'
-  throw new ApiError(error.response.data?.code ?? fallback, undefined, status)
+  // The backend sends INTERNAL_ERROR on 500. Every 5xx must stay retryable.
+  const code = status && status >= 500 ? 'SERVER_ERROR' : (error.response.data?.code ?? 'UNKNOWN')
+  throw new ApiError(code, error.response.data?.message, status)
 })
 
 export const idempotencyHeader = (key: string) => ({ headers: { 'Idempotency-Key': key } })
