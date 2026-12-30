@@ -1,74 +1,107 @@
 # Backend integration
 
-## Status: no endpoint is integrated
+## Status: integrated (2026-12-28)
 
-The app runs on `services/mock`. `services/http.ts` is a stub that throws `NOT_INTEGRATED`. No backend source or OpenAPI file was available, only the backend README.
+Auth, wallets, money movement, limits, history and statements call the Spring Boot backend. Checked by hand against a local backend. The mock in `services/mock` is still available.
 
-## Verified from the backend README
+## Run
 
-- Base path `/api/v1` (default `http://localhost:8080/api/v1`), Spring Boot + PostgreSQL.
-- Access token is a short-lived JWT (15 minutes). Refresh token is a rotating HttpOnly cookie; reusing an old one revokes the session.
-- Money-moving routes require an `Idempotency-Key` header. A rejected request can be retried with the same key.
-- One wallet per currency (BDT, USD). `GET /wallets` is paginated.
-- Amounts are JSON strings (`NUMERIC(19,4)`).
-- Errors share one JSON format with a stable `code`, e.g. `INSUFFICIENT_FUNDS`, `DAILY_LIMIT_EXCEEDED`.
-- Transfers go to another user's wallet of the same currency.
-- History filters: date, type, status, currency. Statements: CSV or PDF, one currency and period.
-- `GET /transactions/{id}` does not exist.
+Frontend `.env`:
+
+```
+VITE_DATA_SOURCE=api
+VITE_API_BASE_URL=http://localhost:8080/api/v1
+```
+
+`VITE_DATA_SOURCE=mock` switches back to demo data. Restart Vite after any change.
+
+- With the absolute URL above, the browser calls the backend directly and CORS applies.
+- With `VITE_API_BASE_URL=/api/v1`, requests go through the Vite proxy to port 8080.
+
+## Where the code is
+
+| File | Purpose |
+|---|---|
+| `services/http.ts` | Combines the adapters below |
+| `services/auth.http.ts` | Auth |
+| `services/wallet.http.ts` | Wallets |
+| `services/transaction.http.ts` | Money movement, limits, history, statements |
+| `lib/api.ts` | Axios client, token refresh, error mapping |
+| `lib/errors.ts` | Error messages and retry rules |
 
 ## Endpoints
 
-Request fields below are **assumptions** used by the mock. None is verified.
+All paths are under `/api/v1`.
 
-| Method and path | Auth | Extra header | Assumed request | Assumed result |
-|---|---|---|---|---|
-| POST `/auth/register` | no | | `fullName, email, password` | none used |
-| POST `/auth/login` | no | | `email, password` | access token + refresh cookie |
-| POST `/auth/refresh` | cookie | | none | access token + new cookie |
-| POST `/auth/logout` | cookie/bearer unknown | | none | none used |
-| GET `/auth/me` | bearer | | | `User {id, fullName, email}` |
-| POST `/wallets` | bearer | | `currency` | `Wallet` |
-| GET `/wallets` | bearer | | page params unknown | `Wallet {id, currency, balance}[]` |
-| GET `/wallets/{id}` | bearer | | | `Wallet` |
-| POST `/top-ups` | bearer | `Idempotency-Key` | `walletId, amount` | `Transaction` |
-| POST `/withdrawals` | bearer | `Idempotency-Key` | `walletId, amount` | `Transaction` |
-| POST `/transfers` | bearer | `Idempotency-Key` | `walletId, recipientWalletId, amount` | `Transaction` |
-| GET `/limits` | bearer | | | `Limit {currency, type, perTransaction, daily, used, remaining}[]` |
-| GET `/transactions` | bearer | | `page, size, type, currency, status, from, to` | `Page {items, page, totalPages, totalItems}` |
-| GET `/statements` | bearer | | `currency, from, to, format` | file (blob) |
+| Method and path | Request | Success |
+|---|---|---|
+| POST `/auth/register` | `email, password, fullName` | 201, user. Does not log in |
+| POST `/auth/login` | `email, password` | 200, `accessToken, tokenType, expiresIn` + refresh cookie |
+| POST `/auth/refresh` | cookie | 200, same as login + new cookie |
+| POST `/auth/logout` | cookie | 204 |
+| GET `/auth/me` | bearer | `id, email, fullName, role, status, createdAt` |
+| POST `/wallets` | `currency` | 201, wallet |
+| GET `/wallets` | `page, size, sort` | page of wallets |
+| GET `/wallets/{id}` | | `id, currency, balance, status, createdAt, updatedAt` |
+| POST `/top-ups` | `walletId, amount` | 201, transaction |
+| POST `/withdrawals` | `walletId, amount` | 201, transaction |
+| POST `/transfers` | `sourceWalletId, destinationWalletId, amount` | 201, transaction |
+| GET `/limits` | | `resetsAt, limits[]` |
+| GET `/transactions` | `page, size, type, status, currency, from, to` | page of history items |
+| GET `/statements` | `from, to, currency, format` (all required) | CSV or PDF file |
 
-`Transaction` is assumed as `{id, walletId, type, direction, amount, currency, status, createdAt, counterpartyWalletId?}`.
+- **Page:** `content, page, size, totalElements, totalPages`. `page` starts at 0 and size is capped at 100.
+- **Transaction:** `id, type, status, amount, currency, reference, createdAt`.
+- **History item:** the transaction fields plus `description, direction, counterparty {fullName, email}`. `counterparty` is null for top-ups and withdrawals.
+- **Limit:** `currency, type, perTransaction, dailyLimit, usedToday, remainingToday`.
+- **Money** is sent and received as decimal strings.
+- **Money-moving requests** need an `Idempotency-Key` header of 1 to 100 characters.
 
-## Unresolved contracts (check Swagger UI)
+## Mapping to frontend types
 
-1. All request and response field names, including the access token field.
-2. Pagination format and parameter names; how to load all wallets.
-3. Enum values for type and status. The UI assumes `TOP_UP`, `WITHDRAWAL`, `TRANSFER` and only `COMPLETED`.
-4. How direction (incoming/outgoing) is expressed in history.
-5. Date filter format and time zone. The mock filters by the browser's local date.
-6. Recipient identifier. The UI uses a wallet ID.
-7. Full list of error codes and the validation error shape. Codes other than the two above are invented for the mock (`lib/errors.ts`).
-8. Statement file name header (`Content-Disposition`) and error body for blob requests.
-9. Whether registration logs the user in (the UI assumes it does not).
-10. Which limit types exist. The mock limits top-up, withdrawal and sent transfers separately, resetting at Dhaka midnight.
+| Backend | Frontend |
+|---|---|
+| `TOPUP` | `TOP_UP` |
+| `CREDIT` / `DEBIT` | `IN` / `OUT` |
+| `dailyLimit`, `usedToday`, `remainingToday` | `daily`, `used`, `remaining` |
+| `totalElements` | `totalItems` |
 
-## What is already built
+Top-up, withdrawal and transfer responses have no wallet or direction, so the adapter takes them from the request. History has no `walletId`.
 
-`lib/api.ts`: base URL, `withCredentials`, in-memory bearer token, single-flight refresh, one retry that keeps the original headers, error mapping to `ApiError`, and `idempotencyHeader(key)`. It has not been run against a server.
+## Sessions
 
-`features/money/useIdempotentMutation.ts`: one key per operation, reused after network or server errors, double-submit blocked, queries refetched afterwards. The key is held in memory, so reloading the page during an unknown outcome loses it; check history before sending again.
+- The access token lasts 15 minutes and is kept in memory only.
+- The refresh token is an HttpOnly, Secure, `SameSite=Strict` cookie on `/api/v1/auth`. It rotates on every use; reuse revokes the session.
+- A 401 triggers one refresh and one retry. Refresh and logout run one at a time across tabs.
 
-Review `isRetryable` once real error codes are known. A lock-timeout 409, for example, should be safe to retry with the same key.
+## Errors
 
-## Steps to connect
+Shape: `timestamp, status, code, message, path, details?` where `details` is `[{field, message}]`.
 
-1. In `services/http.ts`, implement `auth` first and map DTOs to `types/index.ts`.
-2. Call `configureSession` with a refresh function, and connect `onSessionLost` to `endSession()` from `AuthProvider`.
-3. In `restore`, call refresh, store the token, then call `/auth/me`; return `null` if refresh is rejected.
-4. Implement the remaining methods. For statements use `responseType: 'blob'` and parse JSON errors out of the blob.
-5. Set `VITE_DATA_SOURCE=api`.
-6. Remove or hide the demo-only imports (`DEMO_LOGIN`, `DEMO_RECIPIENTS`, demo controls). They are already hidden when not in mock mode, but stay in the bundle.
+| Status | Codes |
+|---|---|
+| 400 | `VALIDATION_FAILED`, `MALFORMED_REQUEST`, `PASSWORD_TOO_LONG`, `INVALID_IDEMPOTENCY_KEY` |
+| 401 | `INVALID_CREDENTIALS`, `INVALID_REFRESH_TOKEN`, `UNAUTHORIZED` |
+| 403 | `FORBIDDEN`, `USER_NOT_ACTIVE` |
+| 404 | `WALLET_NOT_FOUND` |
+| 409 | `EMAIL_ALREADY_EXISTS`, `WALLET_ALREADY_EXISTS`, `IDEMPOTENCY_KEY_REUSED`, `REQUEST_IN_PROGRESS`, `RESOURCE_BUSY` |
+| 422 | `INSUFFICIENT_FUNDS`, `WALLET_NOT_ACTIVE`, `CURRENCY_MISMATCH`, `SAME_WALLET_TRANSFER`, `UNSUPPORTED_CURRENCY`, `RECIPIENT_NOT_ACTIVE`, `PER_TRANSACTION_LIMIT_EXCEEDED`, `DAILY_LIMIT_EXCEEDED`, `STATEMENT_TOO_LARGE` |
+| 500 | `INTERNAL_ERROR` (shown as `SERVER_ERROR`) |
+
+The same idempotency key is reused after network errors, 5xx, `RESOURCE_BUSY` and `REQUEST_IN_PROGRESS`.
+
+## Dates and limits
+
+- History and statement dates are `yyyy-MM-dd`, inclusive, in Asia/Dhaka.
+- Daily limits reset at midnight Asia/Dhaka.
+- A statement covers at most 366 days. PDFs are capped at 5,000 rows.
 
 ## CORS and cookies
 
-The backend must allow the frontend origin explicitly (not `*`), allow credentials, and allow the `Authorization`, `Content-Type` and `Idempotency-Key` headers; expose `Content-Disposition` for downloads. The refresh cookie's `SameSite`, `Secure` and `Path` must suit your deployment. A Vite dev proxy is an alternative that avoids CORS locally.
+`CorsConfig` in the backend allows `http://localhost:5173` by default. Set `app.security.cors.allowed-origins` (comma-separated) for other origins. If the frontend and backend are deployed on different sites, the `SameSite=Strict` cookie will not be sent.
+
+## Not done yet
+
+- Wallet screens do not show frozen or closed status.
+- History does not show the counterparty, although the data is available.
+- The idempotency key is held in memory. After a reload during an unknown outcome, check history before sending again.

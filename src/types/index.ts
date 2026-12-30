@@ -1,7 +1,6 @@
 /**
- * Frontend view models. PROVISIONAL: the backend README does not publish DTOs.
- * A real adapter must map backend responses into these shapes
- * (see BACKEND_INTEGRATION.md). Money is always a decimal string.
+ * Frontend view models. The HTTP adapters map backend DTOs into these shapes.
+ * Money is always a decimal string.
  */
 export const CURRENCIES = ['BDT', 'USD'] as const
 export type Currency = (typeof CURRENCIES)[number]
@@ -13,18 +12,19 @@ export type TxStatus = 'COMPLETED'
 export type Direction = 'IN' | 'OUT'
 
 export interface User { id: string; fullName: string; email: string }
-export interface Wallet { id: string; currency: Currency; balance: string }
+export interface Wallet { id: string; currency: Currency; balance: string; status?: 'ACTIVE' | 'FROZEN' | 'CLOSED' }
 
 export interface Transaction {
   id: string
-  walletId: string
+  walletId?: string // not returned by GET /transactions
   type: TxType
   direction: Direction
   amount: string
   currency: Currency
   status: TxStatus
   createdAt: string
-  counterpartyWalletId?: string
+  counterpartyWalletId?: string // mock only
+  counterparty?: { fullName: string; email: string }
 }
 
 export interface Limit {
